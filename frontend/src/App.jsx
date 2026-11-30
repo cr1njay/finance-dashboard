@@ -28,7 +28,7 @@ function App() {
 
   useEffect(() => {
     if (!token) return;
-    fetch("http://127.0.0.1:5000/categories", {
+    fetch(`${import.meta.env.VITE_API_URL}/categories`, {
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${token}`
