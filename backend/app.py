@@ -5,7 +5,7 @@ from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime, date
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
-from sqlalchemy import func
+from sqlalchemy import extract, func
 from flask_cors import CORS
 
 load_dotenv()
@@ -273,12 +273,15 @@ def get_summary_by_category():
 @jwt_required()
 def get_monthly_summary():
     current_user_id = get_jwt_identity()
-    month = func.strftime('%Y-%m', Transaction.date)
-    results = db.session.query(month, func.sum(Transaction.amount)) \
-        .filter_by(user_id=int(current_user_id)) \
-        .group_by(month) \
+    year = extract('year', Transaction.date)
+    month = extract('month', Transaction.date)
+    results = db.session.query(year, month, func.sum(Transaction.amount)) \
+        .filter(Transaction.user_id == int(current_user_id)) \
+        .filter(Transaction.date.isnot(None)) \
+        .group_by(year, month) \
+        .order_by(year, month) \
         .all()
-    return [{"month": row[0], "total": row[1]} for row in results]
+    return [{"month": f"{int(row[0]):04d}-{int(row[1]):02d}", "total": row[2]} for row in results]
 
 @app.route('/summary/budget-vs-actual')
 @jwt_required()
@@ -287,10 +290,12 @@ def get_budget_vs_actual():
     results = []
     budgets = Budget.query.filter_by(user_id=int(current_user_id)).all()
     for budget in budgets:
+        period = datetime.strptime(budget.period, '%Y-%m')
         actual = db.session.query(func.sum(Transaction.amount)) \
             .filter_by(user_id=int(current_user_id)) \
             .filter_by(category_id=budget.category_id) \
-            .filter(func.strftime('%Y-%m', Transaction.date) == budget.period) \
+            .filter(extract('year', Transaction.date) == period.year) \
+            .filter(extract('month', Transaction.date) == period.month) \
             .scalar() or 0
         results.append({
             "category_id": budget.category_id,
